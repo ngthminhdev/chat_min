@@ -424,14 +424,17 @@ impl Tg {
     fn patch_chat(&self, core: &Arc<Core>, c: i32, chat_id: i64, fun: impl FnOnce(&mut Chat)) {
         let chat = self.with(c, |a| {
             a.chats.get_mut(&chat_id).map(|ch| {
+                let listed = ch.order > 0;
                 fun(ch);
-                ch.clone()
+                (ch.clone(), listed)
             })
         });
-        if let Some(Some(chat)) = chat {
+        if let Some(Some((chat, listed))) = chat {
             if chat.order > 0 {
                 core.put_chat(chat);
-            } else {
+            } else if listed {
+                // only a chat that just left the list: at launch, unread counts and last messages
+                // arrive before positions, and removing then closed its tab and unpinned it
                 core.remove_chat(&chat.account_id, &chat.id);
             }
         }
@@ -567,6 +570,9 @@ impl Tg {
                 break; // 404 = everything loaded
             }
         }
+        // ponytail: a chat archived or left elsewhere while the app was closed keeps its row (it
+        // never gets a position, so nothing removes it). Reconcile here once updates and replies
+        // share one queue: today the reply can overtake position updates still waiting in `rx`.
         let n = self.with(c, |a| a.chats.values().filter(|ch| ch.order > 0).count()).unwrap_or(0);
         step(1, "ok", &format!("[chats] {n} chats"));
         if self.with(c, |a| !std::mem::replace(&mut a.watching, true)).unwrap_or(false) {

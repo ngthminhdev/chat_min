@@ -563,7 +563,8 @@ export function applyEvent(e: CoreEvent) {
         const chats = { ...s.chats };
         delete chats[k];
         const tabs = s.tabs.filter((t) => t !== k && s.threadTabs[t]?.chatKey !== k);
-        return { chats, tabs, favorites: s.favorites.filter((f) => f !== k), active: s.active && tabs.includes(s.active) ? s.active : tabs[0] ?? null };
+        // the pin stays: a provider list that came back short brings the chat back a moment later
+        return { chats, tabs, active: s.active && tabs.includes(s.active) ? s.active : tabs[0] ?? null };
       });
       return;
     }
@@ -1039,6 +1040,9 @@ export function toggleFavorite(k: string) {
   set((s) => ({ favorites: on ? s.favorites.filter((x) => x !== k) : [...s.favorites, k] }));
   toast(on ? "Đã bỏ ghim khỏi đầu danh sách" : "Đã ghim lên đầu danh sách", "pin");
 }
+/** Drag order of the pins on screen; pins whose chat isn't loaded keep their place at the end. */
+export const reorderFavorites = (shown: string[]) =>
+  set((s) => ({ favorites: [...shown, ...s.favorites.filter((k) => !shown.includes(k))] }));
 
 /** Warm the newest unread chats of an account so opening them shows the live page at once.
  *  One at a time, so it never competes with the chat the user actually opens. */

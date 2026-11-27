@@ -164,6 +164,7 @@ impl Core {
     }
     pub fn remove_chat(&self, account_id: &str, chat_id: &str) {
         let _ = self.store().remove_chat(account_id, chat_id);
+        eprintln!("[chat] removed from {}", self.platform(account_id));
         self.notifier.track(
             &self.app,
             &Chat {
@@ -889,7 +890,8 @@ async fn zalo_open_chat(core: C<'_>, account_id: String, chat_id: String) -> Res
         .await?;
     let chat: Chat = serde_json::from_value(value).map_err(|e| e.to_string())?;
     core.put_chat(chat.clone());
-    Ok(chat)
+    // the stored row: put_chat kept its local mute, which Zalo's answer doesn't carry
+    Ok(core.store().chat(&account_id, &chat.id)?.unwrap_or(chat))
 }
 #[tauri::command]
 fn tg_login_start(core: C, account_id: Option<String>) -> Res<String> {

@@ -7,7 +7,7 @@ import { EASE } from "../lib/motion";
 import { HEALTH_LABELS, PLATFORMS } from "../lib/platforms";
 import type { Account, Chat, Msg } from "../lib/types";
 import {
-  chatKeyOf, confirmDialog, fail, hideChat, key, loadTopics, openMainTimeline, openMessage, previewTarget, openTopicTab, threadTabKey, loadLatest, markRead, openChat, openThreadTab, orderedAccounts, sortedChats, toast, toggleFavorite,
+  chatKeyOf, confirmDialog, fail, hideChat, key, loadTopics, openMainTimeline, openMessage, previewTarget, openTopicTab, threadTabKey, loadLatest, markRead, openChat, openThreadTab, orderedAccounts, reorderFavorites, sortedChats, toast, toggleFavorite,
   totalUnread, setMuted, useApp, type MenuItem,
 } from "../store";
 import { ChatAvatar } from "../ui/Avatar";
@@ -152,7 +152,7 @@ function Favorites() {
         {unread > 0 && <span className="badge">{unread}</span>}
       </button>
       {!collapsed && (
-        <Reorder.Group axis="y" as="div" className="acc-chats" values={live} onReorder={(v) => useApp.setState({ favorites: v })}>
+        <Reorder.Group axis="y" as="div" className="acc-chats" values={live} onReorder={reorderFavorites}>
           {shown.map((k) => {
             const c = chats[k];
             const a = accounts.find((x) => x.id === c.accountId);

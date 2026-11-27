@@ -553,10 +553,13 @@ impl GChat {
                 }
             }
         }
-        let known = core.store().chats().unwrap_or_default();
-        for c in known {
-            if c.account_id == account_id && !alive.contains(&c.id) {
-                core.remove_chat(account_id, &c.id);
+        // an empty list is never "left every space": removing a chat loses its local mute
+        if !alive.is_empty() {
+            let known = core.store().account_chats(account_id).unwrap_or_default(); // lock released here
+            for c in known {
+                if !alive.contains(&c.id) {
+                    core.remove_chat(account_id, &c.id);
+                }
             }
         }
         Ok(n)
@@ -1805,7 +1808,7 @@ impl GChat {
                     .invalidate(&token)
                     .await;
             }
-            let v: Value = resp.json().await.unwrap_or(Value::Null);
+            let v = answer(status.is_success(), resp.bytes().await.ok().as_deref())?;
             return match status {
                 s if s.is_success() => {
                     // first good answer after start/outage: usable again, even mid-sync
@@ -1831,6 +1834,17 @@ impl GChat {
             };
         }
         Err(ApiErr::Expired)
+    }
+}
+
+/// A 2xx whose body was cut off or isn't JSON is a failed request, not an empty answer: read
+/// as "no spaces", it dropped every chat of the account, and their local mute with them.
+fn answer(ok: bool, body: Option<&[u8]>) -> R<Value> {
+    match body.map(|b| (b.is_empty(), serde_json::from_slice(b))) {
+        Some((_, Ok(v))) => Ok(v),
+        Some((true, _)) => Ok(Value::Null), // 204
+        _ if ok => Err(ApiErr::Offline),
+        _ => Ok(Value::Null), // an error page: the status says enough
     }
 }
 
@@ -2740,6 +2754,16 @@ fn unescape(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cut_off_success_is_an_error_not_an_empty_answer() {
+        assert_eq!(answer(true, Some(br#"{"spaces":[1]}"#)).ok().unwrap()["spaces"][0], 1);
+        assert!(matches!(answer(true, Some(br#"{"spaces":[{"na"#)), Err(ApiErr::Offline)));
+        assert!(matches!(answer(true, None), Err(ApiErr::Offline)));
+        assert!(answer(true, Some(b"")).ok().unwrap().is_null(), "204 No Content");
+        assert!(answer(false, Some(b"<html>502</html>")).ok().unwrap().is_null());
+        assert_eq!(answer(false, Some(br#"{"error":{"status":"X"}}"#)).ok().unwrap()["error"]["status"], "X");
+    }
 
     #[test]
     fn styled_boundaries_keep_spacing_without_artificial_wraps() {
